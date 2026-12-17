@@ -48,7 +48,7 @@ def test_analysis_plots(closing, tmp_path):
     prices = lb.load_prices("AAPL", "KO", "SPY", period="1y")
     lb.ComparePlot(prices).display(save=tmp_path/"a.png")
     lb.ComparePlot(prices).interactive()
-    lb.PairPlot(prices["AAPL"], prices["KO"]).display(save=tmp_path/"b.png")
+    lb.PairPlot(prices["AAPL"], prices["KO"], lookback="3mo").display(save=tmp_path/"b.png")
     lb.CorrelationPlot(prices).display(save=tmp_path/"c.png")
     lb.FrontierPlot(lb.Optimizer(prices)).display(save=tmp_path/"d.png")
     lb.BacktestPlot(lb.Backtest(closing, lb.strategy.macd_cross(closing))).display(save=tmp_path/"e.png")

@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from loubach.error import LookbackError
 from loubach.math import pairs, risk, series, stats, technicals, trend
 
 def test_fill_both_ways():
@@ -81,6 +82,22 @@ def test_pairs(closing):
     other = 2*closing + 5
     assert pairs.hedge_ratio(other, closing) == pytest.approx(2)
     assert pairs.correlation(closing, closing) == pytest.approx(1)
+
+def test_divergence():
+    dates = pd.bdate_range("2024-01-01", periods=4)
+    first, second = pd.Series([10, 11, 12, 10.0], index=dates), pd.Series([50, 50, 45, 60.0], index=dates)
+    assert pairs.divergence(first, second).tolist() == pytest.approx([0, 10, 30, 20])
+    summary = pairs.divergence_summary(first, second)
+    assert list(summary.index) == ["3d", "all"]
+    assert summary.loc["3d"].tolist() == pytest.approx([30, 10, 20])
+    assert summary.loc["all"].tolist() == pytest.approx([30, 0, 15])
+    assert pairs.divergence(first, first, method="z").max() == 0
+
+def test_lookback_counts_days():
+    times = pd.DatetimeIndex([d + pd.Timedelta(hours=h) for d in pd.bdate_range("2024-01-01", periods=10) for h in (10, 12, 14)])
+    assert len(pairs.last_days(pd.Series(1.0, index=times), "1wk")) == 15
+    with pytest.raises(LookbackError):
+        pairs.last_days(pd.Series(1.0, index=times), "2 weeks")
 
 def test_half_life():
     rng = np.random.default_rng(0)

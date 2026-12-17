@@ -54,6 +54,10 @@ class OperationOnSeriesError(Exception):
     def __init__(self, message: str = "Unable to perform certain operations on given series."):
         super().__init__(message)
 
+class LookbackError(Exception):
+    def __init__(self, lookback: str, supported):
+        super().__init__(f"'{lookback}' is not a valid lookback. Choose from: {list(supported)}")
+
 class SeriesNormalizationMethodError(Exception):
     def __init__(self):
         super().__init__("Cannot normalize the series with the given method. Please choose an appropriate normalization method.")

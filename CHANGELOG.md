@@ -9,6 +9,7 @@
 * `ComparePlot`, `PairPlot`, `CorrelationPlot`, `BacktestPlot`, `FrontierPlot`, `SimulationPlot`, and `PortfolioPlot.report()`
 * `Backtest`, `Optimizer`, `Simulation`, and ready to use strategies
 * `loubach.math.risk` and `loubach.math.pairs`
+* Divergence between two stocks, with its max, min, and average over a lookback
 * `Crypto`, `Currency`, `Future`, and `MutualFund` instruments
 * `load_prices()` to load several tickers at once
 

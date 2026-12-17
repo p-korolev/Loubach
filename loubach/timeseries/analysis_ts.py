@@ -45,20 +45,23 @@ class ComparePlot(TimeSeriesPlot):
 
 class PairPlot(ComparePlot):
     '''
-    Plots two price series on the same scale, with their correlation and how far apart they have drifted.
+    Plots two price series on the same scale, with their divergence, spread, and correlation below.
     '''
-    def __init__(self, first: pd.Series, second: pd.Series, window: int = 60, colors: Union[str, List[str]] = "terminal", dark: bool = True):
+    def __init__(self, first: pd.Series, second: pd.Series, window: int = 60, colors: Union[str, List[str]] = "terminal", dark: bool = True,
+                 lookback: Optional[str] = None):
         '''
         :param first: Series of prices
         :param second: Series of prices
         :param window: Number of observations used for the correlation and average spread
         :param colors: Color family, drawn from {'terminal', 'green', 'amber', 'blue', 'mono'}, or a list of your own colors
         :param dark: True for a dark background, False for a white background
+        :param lookback: If given, mark the max, min, and average divergence over this lookback, drawn from
+                         {'3d', '1wk', '1mo', '3mo', '6mo', '1y', 'all'}
 
         **Examples**
 
         >>> prices = load_prices('KO', 'PEP', period='2y')
-        >>> PairPlot(prices['KO'], prices['PEP']).display()
+        >>> PairPlot(prices['KO'], prices['PEP'], lookback='3mo').display()
         '''
         names = [first.name or "first", second.name or "second"]
         prices = pd.concat([first, second], axis=1, join="inner").dropna().set_axis(names, axis=1)
@@ -66,8 +69,17 @@ class PairPlot(ComparePlot):
 
         first, second = prices[names[0]], prices[names[1]]
         self.headline = (f"{pairs.correlation(first, second):.2f}", "correlation")
+        self.include_panel("DIVERGENCE", lines=self._divergence_lines(pairs.divergence(first, second), lookback))
         self.include_panel(f"SPREAD Z-SCORE {window}", lines={"": pairs.spread_zscore(first, second, window=window)}, levels=[-2, 2])
         self.include_panel(f"CORRELATION {window}", lines={"": pairs.correlation(first, second, window=window)}, levels=[0])
+
+    def _divergence_lines(self, gap: pd.Series, lookback: Optional[str]) -> dict:
+        lines = {"": gap}
+        if lookback is not None:
+            recent = pairs.last_days(gap, lookback)
+            for name, value in (("MAX", recent.max()), ("MIN", recent.min()), ("AVERAGE", recent.mean())):
+                lines[f"{name} {lookback.upper()}"] = pd.Series(value, index=recent.index)
+        return lines
 
 
 class BacktestPlot(TimeSeriesPlot):

@@ -15,7 +15,7 @@ lb.SinglePricePlot(lb.ETF("SPY"), period="1y", techs=["keltner", "vwap:20", "adx
 # comparisons
 lb.ComparePlot(lb.load_prices("NVDA", "AAPL", "MSFT", "KO", period="1y")).display(save=OUT/"compare.png")
 pair = lb.load_prices("KO", "PEP", period="2y")
-lb.PairPlot(pair["KO"], pair["PEP"]).display(save=OUT/"pair.png")
+lb.PairPlot(pair["KO"], pair["PEP"], lookback="3mo").display(save=OUT/"pair.png")
 group = lb.load_prices("AAPL", "MSFT", "XOM", "JNJ", "KO", "GLD", period="5y")
 lb.CorrelationPlot(group).display(save=OUT/"correlation.png")
 
