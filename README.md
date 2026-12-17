@@ -1,6 +1,6 @@
 # Loubach
 
-Loubach is an open-source Python library aimed to ease quantitative market analysis. Load prices, plot technicals, track portfolios, and test strategies in a few lines of code.
+Loubach is an open-source Python toolkit aimed to ease quantitative market analysis. Load prices, plot technicals, track portfolios, and test strategies in a few lines of code.
 
 ```bash
 pip install loubach
