@@ -30,6 +30,15 @@ lb.PortfolioPlot(book).report(save=OUT/"report.png")
 lb.SimulationPlot(lb.Simulation(book.returns(), start_value=10000, seed=7)).display(save=OUT/"simulation.png")
 lb.FrontierPlot(lb.Optimizer(group)).display(save=OUT/"frontier.png")
 
+# portfolio test
+past = lb.load_prices("AAPL", "MSFT", "XOM", "JNJ", "KO", "GLD", start="2019-01-01", end="2024-01-01")
+tested = lb.Portfolio(name="Best Split")
+for tick, share in lb.Optimizer(past).max_sharpe().items():
+    if share > 0:
+        stock = lb.Instrument(tick)
+        tested.add_holding(lb.Holding(stock, quantity=10000*share/stock.get_price_at("2024-01-02"), purchase_date="2024-01-02"))
+lb.PortfolioPlot(tested).report(save=OUT/"portfolio_test.png")
+
 # backtest
 closing = lb.ETF("SPY").price(period="5y")
 signal = lb.strategy.moving_average_cross(closing, fast=20, slow=100)

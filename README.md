@@ -6,14 +6,31 @@ Loubach is an open-source Python toolkit aimed to ease quantitative market analy
 pip install loubach
 ```
 
-# Example
+# Example Usage
+
+Find the best way to split $10,000 using prices from 2019 to 2023, then test that portfolio on the years after.
 
 ```python
 import loubach as lb
 
-SPY = lb.ETF("SPY")
-plot = lb.SinglePricePlot(SPY, period="1y", techs=["keltner", "vwap:20", "adx", "atr"])
-plot.display()
+# find the split with the best return for its risk, using prices before 2024
+prices = lb.load_prices("AAPL", "MSFT", "XOM", "JNJ", "KO", "GLD", start="2019-01-01", end="2024-01-01")
+split = lb.Optimizer(prices).max_sharpe()
+
+# buy that split at the start of 2024
+book = lb.Portfolio(name="Best Split")
+for tick, share in split.items():
+    if share > 0:
+        stock = lb.Instrument(tick)
+        shares = 10000*share/stock.get_price_at("2024-01-02")
+        book.add_holding(lb.Holding(stock, quantity=shares, purchase_date="2024-01-02"))
+
+# compare it to the market, and simulate the year ahead
+beta = book.beta(market=lb.ETF("SPY"))
+future = lb.Simulation(book.returns(), start_value=book.current_value(), periods=252).summary()
+
+# see how it did
+lb.PortfolioPlot(book).report()
 ```
 
-![SPY with Keltner channels, VWAP, ADX, and ATR](docs/images/channels.png)
+![Report of the tested portfolio, with its value, drawdown, monthly returns, and weights](docs/images/portfolio_test.png)
