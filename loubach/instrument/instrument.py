@@ -3,7 +3,7 @@ import yfinance as yf
 
 from typing import Union, Optional
 from numbers import Real
-from datetime import datetime 
+from datetime import datetime
 
 from loubach.error import *
 from loubach.types.priceable import Priceable
@@ -15,28 +15,40 @@ class Instrument:
     '''
     Base instrument object. Inherited by Equity, ETF, Index, Future, and other objects for priceables.
     '''
+
+    INSTRUMENT_TYPE = None
+
     def __init__(self, tick: Optional[str]):
         '''
         Initialize instrument object by loading tradable ticker. 
         
-        The constructor will attempt to make a connection to Yahoo Finance'sendpoints. If the ticker is not loadable through 
+        The constructor will attempt to make a connection to Yahoo Finance's endpoints. If the ticker is not loadable through 
         Yahoo Finance, raise TickerUnavailable message. 
         
         Otherwise, check that the ticker is actually priceable, if not, raise TickerNotPriceableError.
 
         :param tick: Ticker symbol of a priceable instrument
         '''
-        self.loaded = False
         self.connection = yf.Ticker(tick)
-        if not self.connection.info or "symbol" not in self.connection.info:
+        info = self.connection.info
+        if not info or not info.get("symbol"):
             raise TickerUnavailable(tick=tick)
-        try:
-            self.priceable_type = Priceable(self.connection.info.get("typeDisp").lower())
-        except TickerNotPriceableError:
-            raise TickerNotPriceableError
 
-        self.tick = tick
-    
+        quote_type = str(info.get("quoteType")).lower()
+        if quote_type == "mutualfund":
+            quote_type = "mutual_fund"
+        try:
+            self.priceable_type = Priceable(quote_type)
+        except ValueError:
+            raise TickerNotPriceableError
+        if self.INSTRUMENT_TYPE!=None and self.priceable_type != self.INSTRUMENT_TYPE:
+            raise InstrumentTypeError(desired=self.INSTRUMENT_TYPE, given=self.priceable_type)
+
+        self.tick = tick.upper()
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(tick={self.tick!r})"
+
     def history(self,
                 start: Optional[Union[datetime, str]] = None,
                 end: Optional[Union[datetime, str]] = None,
@@ -70,15 +82,8 @@ class Instrument:
             2025-09-09 00:00:00-04:00  237.000000  238.779999  233.360001  234.350006  66153200
             2025-09-10 00:00:00-04:00  232.024994  232.339996  226.240097  226.824997  58031757
         '''
-        if start!=None:
-            return Load(tick=self.tick, instrument_type=self.priceable_type, start=start, end=end, interval=interval).get_core()
-        if start==None and period!=None:
-            return Load(tick=self.tick, instrument_type=self.priceable_type, period=period, interval=interval).get_core()
-        else:
-            raise Exception(
-                "Parameters are not passed properly. Check that either start-end dates OR period is provided."
-                )
-    
+        return Load(tick=self.tick, instrument_type=self.priceable_type, start=start, end=end, period=period, interval=interval).get_core()
+
     def price(self,
               qtime_pref: Optional[Union[QuoteTiming, str]] = QuoteTiming.CLOSE,
               start: Optional[Union[datetime, str]] = None,
@@ -96,7 +101,7 @@ class Instrument:
         :param interval: Time in between quotes during lookback period (Interval.DAY by default)
         '''
         return self.history(start=start, end=end, period=period, interval=interval)[str(qtime_pref)]
-    
+
     def volume(self,
                start: Optional[Union[datetime, str]] = None,
                end: Optional[Union[datetime, str]] = None,
@@ -114,64 +119,45 @@ class Instrument:
         return self.history(start=start, end=end, period=period, interval=interval)["Volume"]
     
     def current_price(self) -> Real:
-        return self.connection.info.get("currentPrice")
+        '''
+        Returns the most recent price available.
+        '''
+        info = self.connection.info
+        return info.get("currentPrice") or info.get("regularMarketPrice")
 
-    def get_price_at(
-        self,
-        time: Union[datetime, str],
-        ohlc_type: str = QuoteTiming.CLOSE,
-        interval: Optional[str] = None,) -> float:
-            _EXCHANGE_TZ = "America/New_York"
-            ts = pd.to_datetime(time)
+    def get_price_at(self,
+                     time: Union[datetime, str],
+                     ohlc_type: Union[QuoteTiming, str] = QuoteTiming.CLOSE,
+                     interval: Optional[Union[Interval, str]] = None
+                     ) -> float:
+        '''
+        Returns the price at a given date or time. If the market was closed, use the next available price.
 
-            # Decide interval automatically if not given
-            if interval is None:
-                interval = Interval.DAY if ts.time() == datetime.min.time() else Interval.MINUTE
+        :param time: Date or time as datetime or string 'YYYY-MM-DD'
+        :param ohlc_type: Open, High, Low, Close
+        :param interval: Interval.DAY by default if only a date is given, otherwise Interval.MINUTE
 
-            # Build a small window around ts (works whether tz-aware or not)
-            if interval == Interval.DAY:
-                start, end = ts, ts + pd.Timedelta(days=1)
-            else:
-                start, end = ts - pd.Timedelta(minutes=5), ts + pd.Timedelta(minutes=5)
+        **Examples**
 
-            df = self.history(start=start, end=end, interval=str(interval))
-            if df.empty:
-                raise YFLoadError("No data returned for requested window.")
+        >>> Instrument(tick='AAPL').get_price_at('2025-06-02')
+        200.5774383544922
+        '''
+        ts = pd.to_datetime(time)
+        if interval is None:
+            interval = Interval.DAY if ts == ts.normalize() else Interval.MINUTE
 
-            # ---- KEY: align 'ts' to the same tz-awareness as df.index ----
-            idx_tz = getattr(df.index, "tz", None)  # None for naive, else tzinfo
+        df = self.history(start=ts - pd.Timedelta(days=3), end=ts + pd.Timedelta(days=4), interval=interval)
+        if ts.tzinfo is None:
+            ts = ts.tz_localize(df.index.tz)
 
-            # If the index is naive (typical for daily), drop tz from ts
-            if idx_tz is None:
-                if ts.tzinfo is not None:
-                    # convert to exchange tz first so a plain date like "2025-09-29" matches local day,
-                    # then drop tz to compare on naive basis
-                    try:
-                        ts = ts.tz_convert(_EXCHANGE_TZ)
-                    except Exception:
-                        ts = ts.tz_localize(_EXCHANGE_TZ)
-                    ts = ts.tz_localize(None)
-                # for daily bars, match the date bucket
-                if interval == Interval.DAY:
-                    ts = ts.normalize()
-            else:
-                # Index is tz-aware (typical for intraday); make ts tz-aware and convert
-                if ts.tzinfo is None:
-                    ts = ts.tz_localize(_EXCHANGE_TZ)
-                ts = ts.tz_convert(idx_tz)
+        later = df[df.index >= ts]
+        quote = df.iloc[-1] if later.empty else later.iloc[0]
+        return float(quote[str(ohlc_type)])
 
-            # Now comparisons are safe
-            if ts in df.index:
-                return float(df.loc[ts, str(ohlc_type)])
-
-            # Else pick the nearest available time
-            pos = df.index.get_indexer([ts], method="nearest")[0]
-            if pos == -1:
-                raise YFLoadError("No nearby timestamp found in returned data.")
-            nearest = df.index[pos]
-            return float(df.loc[nearest, str(ohlc_type)])
-    
     def currency(self) -> str:
+        '''
+        Returns the currency the instrument is priced in.
+        '''
         return self.connection.info.get("currency")
 
     def sector(self) -> str:

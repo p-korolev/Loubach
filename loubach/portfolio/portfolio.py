@@ -1,16 +1,14 @@
+import warnings
 import pandas as pd
-import numpy as np
 
 from typing import Optional, Union, List, Dict
 from numbers import Real
 
+from loubach.data.load import match_dates
 from loubach.instrument.instrument import Instrument
-from loubach.instrument.equity import Equity
 from loubach.portfolio.holding import Holding
-from loubach.instrument.other import *
-from loubach.types.sector import SectorName
 from loubach.types.time import Interval
-from loubach.math import series, technicals, stats
+from loubach.math import risk
 from loubach.error import *
 
 
@@ -34,7 +32,9 @@ class Portfolio:
         >>> p = Portfolio(h1, h2, name='Core Book')
         '''
         self.name = name
-        self.holdings: List[Holding] = [h for h in holding]
+        self.holdings: List[Holding] = []
+        for h in holding:
+            self.add_holding(h)
 
     @property
     def holdings_count(self) -> int:
@@ -56,6 +56,8 @@ class Portfolio:
         '''
         if any(h.get_instrument_ticker() == holding.get_instrument_ticker() for h in self.holdings):
             raise DuplicateHoldingError(tick=holding.get_instrument_ticker())
+        if any(h.currency != holding.currency for h in self.holdings):
+            warnings.warn(f"{holding.get_instrument_ticker()} is priced in {holding.currency}. Values are added up without converting currencies.")
         self.holdings.append(holding)
 
     def remove_holding(self, tick: str) -> Holding:
@@ -131,51 +133,57 @@ class Portfolio:
             allocation[sector] = allocation.get(sector, 0.0) + (h.current_value() / total)
         return allocation
 
+    def holding_value_history(self, interval: Optional[Union[Interval, str]] = Interval.DAY) -> pd.DataFrame:
+        '''
+        Returns a data frame of value histories with one column per holding. Dates before a purchase are left empty.
+
+        :param interval: Interval to slice values by during complete lookback
+        '''
+        if self.isempty():
+            raise EmptyPortfolioError
+        return pd.concat([h.value_history(interval=interval) for h in self.holdings], axis=1).sort_index()
+
     def portfolio_value_history(self, interval: Optional[Union[Interval, str]] = Interval.DAY, union_index: bool = True) -> pd.Series:
         '''
         Sums value series across holdings into a single portfolio value series.
 
         :param interval: Interval to slice portfolio value by during complete lookback
-        :param union_index: True/False for outer/inner joins for each Holding's value_history()
+        :param union_index: True to start at the first purchase, False to only use dates where every holding has a value
 
         **Examples**
 
         >>> p.portfolio_value_history()
         '''
-        if self.isempty():
-            raise EmptyPortfolioError
-        series_list = [h.value_history(interval=interval) for h in self.holdings]
+        values = self.holding_value_history(interval=interval)
+        values = values.ffill() if union_index else values.dropna()
+        return values.sum(axis=1).rename("portfolio_value")
 
-        how = "outer" if union_index else "inner"
-        mat = pd.concat(series_list, axis=1, join=how)
-        mat = mat.ffill().fillna(0.0)
-
-        total = mat.sum(axis=1)
-        total.name = "portfolio_value"
-        return total
-
-    def returns(self, interval: Optional[Union[Interval, str]] = Interval.DAY) -> pd.Series:
+    def returns(self, interval: Optional[Union[Interval, str]] = Interval.DAY, values: Optional[pd.DataFrame] = None) -> pd.Series:
         '''
-        Returns the period-over-period percent change of portfolio value.
+        Returns the period-over-period percent change of the portfolio. Buying a new holding does not count as a gain.
 
         :param interval: Interval used to build the underlying value history
+        :param values: Optional data frame from holding_value_history(), to avoid loading the same prices again
 
         **Examples**
 
         >>> p.returns()
         '''
-        return series.change(self.portfolio_value_history(interval=interval)).dropna()
+        if values is None:
+            values = self.holding_value_history(interval=interval)
+        values = values.ffill()
+        before = values.shift(1)
+        # only compare holdings that were already owned in the previous period
+        gains = (values - before).sum(axis=1)
+        return (gains/before.sum(axis=1)).iloc[1:].rename("returns")
 
     def total_return(self, interval: Optional[Union[Interval, str]] = Interval.DAY) -> float:
         '''
-        Returns the cumulative percent change in portfolio value from the start to the end of its history.
+        Returns the cumulative percent change of the portfolio from the start to the end of its history.
 
         :param interval: Interval used to build the underlying value history
         '''
-        history = self.portfolio_value_history(interval=interval)
-        if history.empty or history.iloc[0] == 0:
-            raise OperationOnSeriesError
-        return (history.iloc[-1] / history.iloc[0]) - 1
+        return risk.total_return(self._checked_returns(interval))
 
     def annualized_return(self, interval: Optional[Union[Interval, str]] = Interval.DAY, trading_periods: int = 252) -> float:
         '''
@@ -184,12 +192,7 @@ class Portfolio:
         :param interval: Interval used to build the underlying value history
         :param trading_periods: Number of periods per year to annualize against (default 252 trading days)
         '''
-        history = self.portfolio_value_history(interval=interval)
-        n = len(history)
-        if n < 2:
-            raise OperationOnSeriesError
-        total = self.total_return(interval=interval)
-        return (1 + total) ** (trading_periods / n) - 1
+        return risk.annualized_return(self._checked_returns(interval), trading_periods)
 
     def volatility(self, interval: Optional[Union[Interval, str]] = Interval.DAY, trading_periods: int = 252) -> float:
         '''
@@ -198,10 +201,7 @@ class Portfolio:
         :param interval: Interval used to build the underlying value history
         :param trading_periods: Number of periods per year used for annualizing (default 252 trading days)
         '''
-        r = self.returns(interval=interval)
-        if r.empty:
-            raise OperationOnSeriesError
-        return stats.standard_deviation(r) * np.sqrt(trading_periods)
+        return risk.volatility(self._checked_returns(interval), trading_periods)
 
     def sharpe_ratio(self, risk_free_rate: float = 0.0, interval: Optional[Union[Interval, str]] = Interval.DAY, trading_periods: int = 252) -> float:
         '''
@@ -216,11 +216,61 @@ class Portfolio:
         >>> p.sharpe_ratio(risk_free_rate=0.04)
         1.12
         '''
-        vol = self.volatility(interval=interval, trading_periods=trading_periods)
-        if vol == 0:
-            raise OperationOnSeriesError
-        ann_return = self.annualized_return(interval=interval, trading_periods=trading_periods)
-        return (ann_return - risk_free_rate) / vol
+        return risk.sharpe_ratio(self._checked_returns(interval), risk_free_rate, trading_periods)
+
+    def sortino_ratio(self, risk_free_rate: float = 0.0, interval: Optional[Union[Interval, str]] = Interval.DAY, trading_periods: int = 252) -> float:
+        '''
+        Returns the annualized Sortino ratio of the portfolio. Same as the Sharpe ratio, but only losing periods count as risk.
+
+        :param risk_free_rate: Annualized risk-free rate to subtract from the portfolio's return (default 0.0)
+        :param interval: Interval used to build the underlying value history
+        :param trading_periods: Number of periods per year used for annualizing (default 252 trading days)
+        '''
+        return risk.sortino_ratio(self._checked_returns(interval), risk_free_rate, trading_periods)
+
+    def max_drawdown(self, interval: Optional[Union[Interval, str]] = Interval.DAY) -> float:
+        '''
+        Returns the largest percent decline of the portfolio from a high point.
+
+        :param interval: Interval used to build the underlying value history
+
+        **Examples**
+
+        >>> p.max_drawdown()
+        -0.14
+        '''
+        return risk.max_drawdown(self._checked_returns(interval))
+
+    def value_at_risk(self, confidence: float = 0.95, interval: Optional[Union[Interval, str]] = Interval.DAY) -> float:
+        '''
+        Returns the loss that was not exceeded in the given share of past periods, as a positive number.
+
+        :param confidence: Share of periods to cover (default 0.95)
+        :param interval: Interval used to build the underlying value history
+        '''
+        return risk.value_at_risk(self._checked_returns(interval), confidence)
+
+    def beta(self, market: Instrument, interval: Optional[Union[Interval, str]] = Interval.DAY) -> float:
+        '''
+        Returns how much the portfolio moves for each 1% move of the market.
+
+        :param market: Instrument to compare against
+        :param interval: Interval used to build the underlying value history
+
+        **Examples**
+
+        >>> from loubach.instrument.etf import ETF
+        >>> p.beta(market=ETF(tick='SPY'))
+        '''
+        returns = self._checked_returns(interval)
+        prices = match_dates(market.price(start=returns.index[0] - pd.Timedelta(days=7), interval=interval), interval=interval)
+        return risk.beta(returns, prices.pct_change().dropna())
+
+    def _checked_returns(self, interval: Optional[Union[Interval, str]]) -> pd.Series:
+        returns = self.returns(interval=interval)
+        if returns.empty:
+            raise OperationOnSeriesError("Portfolio needs at least two days of history. Pass an earlier purchase_date to its holdings.")
+        return returns
 
     def summary(self) -> dict:
         '''

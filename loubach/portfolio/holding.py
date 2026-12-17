@@ -1,15 +1,15 @@
 import pandas as pd
 
 from datetime import datetime
-from typing import Union, Optional, List
+from typing import Union, Optional
 from numbers import Real
 
-from loubach.instrument.instrument import Instrument
-from loubach.instrument.equity import Equity
-from loubach.types.qtime import QuoteTiming
-from loubach.instrument.other import *
-
 from loubach.error import *
+from loubach.data.load import match_dates
+from loubach.instrument.instrument import Instrument
+from loubach.types.priceable import Priceable
+from loubach.types.qtime import QuoteTiming
+from loubach.types.time import Interval
 
 class Holding:
     '''
@@ -27,41 +27,60 @@ class Holding:
 
         >>> from loubach.instrument.equity import Equity
         >>> CVX = Equity(tick='CVX')
-        >>> hold_cvx = Holding(instrument = CVX, quantity = 100)
+        >>> hold_cvx = Holding(instrument = CVX, quantity = 100, purchase_date = '2025-09-19')
         >>> print(hold_cvx)
-        {'tick': 'CVX', 'priceAtPurchase': 156.13, 'quantity': 100} Holding Date: 2025-09-19 12:44:32.751684
+        100 CVX at 156.13 USD, purchased 2025-09-19
         '''
         self.instrument = instrument
         self.quantity = quantity
-        self.purchase_date = purchase_date
         self.currency = instrument.currency()
         self.tick = instrument.tick
         if purchase_date == "current":
+            self.purchase_date = datetime.now()
             self.price = instrument.current_price()
         else:
+            self.purchase_date = purchase_date
             self.price = instrument.get_price_at(time = purchase_date)
-    
+
     def value_at_purchase(self) -> Real:
+        '''
+        Returns the value of the holding on the day it was purchased.
+        '''
         return self.quantity*self.price
-    
+
     def current_value(self) -> Real:
+        '''
+        Returns the value of the holding at the most recent price available.
+        '''
         return self.quantity*(self.instrument.current_price())
 
-    def get_instrument_ticker(self):
+    def profit(self) -> Real:
+        '''
+        Returns the value gained or lost since purchase.
+        '''
+        return self.current_value() - self.value_at_purchase()
+
+    def get_instrument_ticker(self) -> str:
         return self.tick
-    
-    def __repr__(self) -> dict:
-        return dict(tick=self.tick, priceAtPurchase = self.price, quantity = self.quantity)
-    
-    def __str__(self) -> str:
-        return f"{self.__repr__()} Holding Date: {datetime.now()}"
-    
+
     def get_type(self) -> Priceable:
         return self.instrument.priceable_type
 
-    def currency(self) -> str:
-        return self.currency
-
     def value_history(self, interval: Optional[Union[Interval, str]] = Interval.DAY) -> pd.Series:
-        return self.instrument.price(qtime_pref=QuoteTiming.CLOSE, start=self.purchase_date, end=None, interval = interval)*self.quantity
-    
+        '''
+        Returns the value of the holding since its purchase date as a series.
+
+        :param interval: Interval to slice the value history by
+        '''
+        start = pd.to_datetime(self.purchase_date).normalize()
+        try:
+            prices = self.instrument.price(qtime_pref=QuoteTiming.CLOSE, start=start, interval=interval)
+        except YFLoadError:
+            raise YFLoadError(f"{self.tick} has no price history since its purchase date. Pass an earlier purchase_date to look back.")
+        return (match_dates(prices, interval=interval)*self.quantity).rename(self.tick)
+
+    def __repr__(self) -> str:
+        return f"Holding(tick={self.tick!r}, quantity={self.quantity}, price={self.price:.2f})"
+
+    def __str__(self) -> str:
+        return f"{self.quantity} {self.tick} at {self.price:.2f} {self.currency}, purchased {pd.to_datetime(self.purchase_date):%Y-%m-%d}"

@@ -6,10 +6,12 @@ class Interval(str, Enum):
     MINUTE = '1m'
     TWO_MINUTE = '2m'
     FIVE_MINUTE = '5m'
+    FIFTEEN_MINUTE = '15m'
+    THIRTY_MINUTE = '30m'
     HOUR = '1h'
     DAY = '1d'
     FIVE_DAY = '5d'
-    WEEK = '7d'
+    WEEK = '1wk'
     MONTH = '1mo'
     THREE_MONTH = '3mo'
 
@@ -22,6 +24,8 @@ class Interval(str, Enum):
             cls.MINUTE,
             cls.TWO_MINUTE,
             cls.FIVE_MINUTE,
+            cls.FIFTEEN_MINUTE,
+            cls.THIRTY_MINUTE,
             cls.HOUR,
             cls.DAY,
             cls.FIVE_DAY,

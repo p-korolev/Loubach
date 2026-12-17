@@ -4,7 +4,7 @@ from loubach.types.time import Period, Interval
 from loubach.types.priceable import Priceable
 
 class TickerUnavailable(Exception):
-    def __init__(self, tick: Optional[str]):
+    def __init__(self, tick: Optional[str] = None):
         if tick == None:
             super().__init__("Ticker does not exist or cannot be loaded at this time.")
         else:
@@ -12,11 +12,11 @@ class TickerUnavailable(Exception):
 
 class PeriodError(Exception):
     def __init__(self):
-        super().__init__(f"The chosen period is not a valid period. Choose from: \n {Period.all()}")
+        super().__init__(f"The chosen period is not a valid period. Choose from: {[str(p) for p in Period.all()]}")
 
 class IntervalError(Exception):
     def __init__(self):
-        super().__init__(f"The chosen interval is not a valid interval. Choose from: \n {Interval.all()}")
+        super().__init__(f"The chosen interval is not a valid interval. Choose from: {[str(i) for i in Interval.all()]}")
 
 class TickerNotPriceableError(Exception):
     def __init__(self):
@@ -27,12 +27,16 @@ class NonPriceableType(Exception):
         super().__init__("Instrument type is not priceable.")
 
 class YFLoadError(Exception):
-    def __init__(self):
-        super().__init__("Cannot currently load instrument data.")
+    def __init__(self, message: str = "Cannot currently load instrument data."):
+        super().__init__(message)
 
 class DatesAndPeriodEntered(Exception):
     def __init__(self):
         super().__init__("Must either pass a period OR start-end dates, not both!")
+
+class NoDatesOrPeriodEntered(Exception):
+    def __init__(self):
+        super().__init__("Must pass either a period or a start date.")
 
 class TickCompanyParameterOverload(Exception):
     def __init__(self):
@@ -47,8 +51,8 @@ class InstrumentTypeError(Exception):
         super().__init__(f"Expected to build an instrument of type {desired}, but given ticker/company is an instrument of type {given}")
 
 class OperationOnSeriesError(Exception):
-    def __init__(self):
-        super().__init__("Unable to perform certain operations on given series.")
+    def __init__(self, message: str = "Unable to perform certain operations on given series."):
+        super().__init__(message)
 
 class SeriesNormalizationMethodError(Exception):
     def __init__(self):
@@ -69,3 +73,7 @@ class HoldingNotFoundError(Exception):
 class UnsupportedTechnicalError(Exception):
     def __init__(self, tech: str, supported):
         super().__init__(f"'{tech}' is not a supported technical overlay. Choose from: {sorted(supported)}")
+
+class ColorFamilyError(Exception):
+    def __init__(self, colors: str, supported):
+        super().__init__(f"'{colors}' is not a color family. Choose from: {sorted(supported)}, or pass a list of colors.")

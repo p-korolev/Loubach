@@ -24,7 +24,7 @@ class SectorName(str, Enum):
     TECH = 'Technology'
     HEALTH = 'Healthcare'
     FINANCE = 'Financials'
-    IND = 'Indurials'
+    IND = 'Industrials'
     MAT = 'Materials'
     UTIL = 'Utilities'
     COMM = 'Communication'

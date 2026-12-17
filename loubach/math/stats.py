@@ -21,7 +21,7 @@ def variance(sample: Union[List[Real], np.ndarray, pd.Series]) -> np.float64:
 
     :param sample: Non empty array or series of reals
     '''
-    return np.var(sample)
+    return np.var(sample, ddof=1)
 
 def standard_deviation(sample: Union[List[Real], np.ndarray, pd.Series]) -> np.float64:
     '''
@@ -29,7 +29,6 @@ def standard_deviation(sample: Union[List[Real], np.ndarray, pd.Series]) -> np.f
 
     :param sample: Non empty array or series of reals
     '''
-    # return np.float64(np.std(sample))
     return np.float64(math.sqrt(variance(sample)))
 
 def sup(sample: Union[List[Real], np.ndarray, pd.Series]) -> np.float64:

@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "loubach"
+dynamic = ["version"]
+description = "A Python toolkit for quantitative market analysis"
+readme = "docs/PYPI.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE", "loubach/timeseries/fonts/OFL.txt"]
+authors = [{ name = "Phillip Korolev", email = "p.korolev1@outlook.com" }]
+keywords = ["finance", "stocks", "technical analysis", "stochastic", "portfolio", "backtest", "candlestick", "yahoo finance"]
+classifiers = [
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = [
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+    "matplotlib>=3.9.0",
+    "scipy>=1.13.0",
+    "yfinance>=0.2.54",
+    "plotly>=5.22.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/p-korolev/Loubach"
+Changelog = "https://github.com/p-korolev/Loubach/blob/main/CHANGELOG.md"
+Issues = "https://github.com/p-korolev/Loubach/issues"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.dynamic]
+version = { attr = "loubach.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["loubach*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"loubach.timeseries" = ["fonts/*"]

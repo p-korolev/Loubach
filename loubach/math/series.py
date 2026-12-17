@@ -37,8 +37,8 @@ def fill(series: pd.Series, filling_type: str = 'ffill') -> pd.Series:
     # back-filling option selected
     if filling_type=='bfill':
         if pd.isna(series_copy.iloc[-1]):
-            series_copy.ilioc[-1] = mean_series
-            return series_copy.bfill()   
+            series_copy.iloc[-1] = mean_series
+        return series_copy.bfill()
     # front fill, use series mean if first value NaN
     if pd.isna(series_copy.iloc[0]):
         series_copy.iloc[0] = mean_series
@@ -98,6 +98,16 @@ def normalize_series(series: pd.Series, normalization_method: Optional[str] = 'm
         raise SeriesNormalizationMethodError
 
 def scale(series: pd.Series, initial: Real = 100) -> pd.Series:
+    '''
+    Returns series scaled to start at the initial value.
+
+    :param series: Pandas series
+    :param initial: Value for the scaled series to start at
+
+    **Usage**
+
+    Comparing two stocks with very different prices on the same plot.
+    '''
     return (series/series.iloc[0])*initial
     
 def add(first: pd.Series, second: pd.Series) -> pd.Series:
@@ -109,3 +119,10 @@ def subtract(first: pd.Series, second: pd.Series) -> pd.Series:
 def log(series: pd.Series) -> pd.Series:
     return np.log(series)
 
+def change(series: pd.Series) -> pd.Series:
+    '''
+    Returns percent change between each value and the one before it.
+
+    :param series: Pandas series
+    '''
+    return series.pct_change()
