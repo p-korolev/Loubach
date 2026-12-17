@@ -69,6 +69,6 @@ lb.BacktestPlot(bt).display()
 * **Simulations:** a range of possible futures based on past returns
 * **Interactive plots:** zoom and hover with `interactive()`
 
-See every plot and example on [GitHub](https://github.com/p-korolev/Loubach).
+More examples are in the [quickstart notebook](https://github.com/p-korolev/Loubach/blob/main/examples/quickstart.ipynb).
 
 Loubach is made for research and learning. It is not financial advice.
